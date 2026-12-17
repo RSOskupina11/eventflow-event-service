@@ -11,6 +11,26 @@ service:
 
 config:
   API_DOCS_ENABLED: "false"
+  JWT_JWKS_URI: "http://user-service:8081/.well-known/jwks.json"
+  JWT_ISSUER: "https://auth.eventflow.example"
+  JWT_AUDIENCE: "eventflow-api"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "1"
+  KUBERNETES_CONFIG_ENABLED: "true"
+  KUBERNETES_CONFIG_NAME: "event-service-dynamic"
+  SPRING_CONFIG_IMPORT: "kubernetes:"
+  SPRING_CLOUD_KUBERNETES_RELOAD_ENABLED: "true"
+  SPRING_CLOUD_KUBERNETES_RELOAD_MODE: "polling"
+  SPRING_CLOUD_KUBERNETES_RELOAD_STRATEGY: "refresh"
+  SPRING_CLOUD_KUBERNETES_RELOAD_PERIOD: "15s"
+  SPRING_CLOUD_KUBERNETES_RELOAD_MONITORINGSECRETS: "false"
+
+dynamicConfig:
+  enabled: true
+  creationEnabled: true
+  maxEventsPerOrganizer: 50
+  defaultPageSize: 20
+  maxPageSize: 100
 
 existingSecrets:
   database:
@@ -27,6 +47,10 @@ resources:
   limits:
     cpu: "1"
     memory: 1Gi
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
 
 startupProbe:
   httpGet:
