@@ -12,7 +12,7 @@ service:
 config:
   API_DOCS_ENABLED: "false"
   JWT_JWKS_URI: "http://user-service:8081/.well-known/jwks.json"
-  JWT_ISSUER: "https://auth.eventflow.example"
+  JWT_ISSUER: "https://auth.dev.eventflow.example"
   JWT_AUDIENCE: "eventflow-api"
   SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
   SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "1"
