@@ -1,24 +1,25 @@
 package com.eventflow.event.web.dto;
 
-import java.util.List;
 import org.springframework.data.domain.Page;
 
+import java.util.List;
+
 public record PageResponse<T>(
-        List<T> items,
-        int page,
-        int size,
-        long totalElements,
-        int totalPages,
-        boolean hasNext
+  List<T> items,
+  int page,
+  int size,
+  long totalElements,
+  int totalPages,
+  boolean hasNext
 ) {
-    public static <T> PageResponse<T> from(Page<T> page) {
-        return new PageResponse<>(
-                page.getContent(),
-                page.getNumber(),
-                page.getSize(),
-                page.getTotalElements(),
-                page.getTotalPages(),
-                page.hasNext()
-        );
-    }
+  public static <T> PageResponse<T> from(Page<T> page) {
+    return new PageResponse<>(
+      page.getContent(),
+      page.getNumber(),
+      page.getSize(),
+      page.getTotalElements(),
+      page.getTotalPages(),
+      page.hasNext()
+    );
+  }
 }

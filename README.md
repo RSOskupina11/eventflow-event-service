@@ -28,14 +28,14 @@ flowchart LR
     Gateway["API Gateway - Envoy"]
     UserSvc["User Service :8081 (RS256 JWKS)"]
     GuestSvc["Guest Service :8083"]
-    K8sCM["K8s Dynamic ConfigMap"]
+    Etcd["etcd"]
 
     subgraph EventSvc["Event Service :8082"]
         Sec["Security Layer (RS256 JWT + Scopes)"]
         Web["Web Layer (EventController / InternalEventController)"]
         Svc["Service Layer (EventService + EventMapper)"]
         Repo["Repository Layer (Organizer-Scoped JPA)"]
-        DynCfg["Dynamic Config (@RefreshScope)"]
+        DynCfg["Dynamic Config (etcd)"]
     end
 
     EventDB[("PostgreSQL 17: event_db / event_prod_db")]
@@ -48,7 +48,7 @@ flowchart LR
     Web --> Svc
     Svc --> Repo
     Svc --> DynCfg
-    K8sCM -.->|"Live Watch (No Restart)"| DynCfg
+    Etcd -.->|"Live Watch (No Restart)"| DynCfg
     Repo -->|"JDBC + Flyway (event_app)"| EventDB
 ```
 
@@ -67,10 +67,10 @@ eventflow-event-service-1/
 ├── .github/workflows/ci-cd.yaml           # CI tests (Postgres 17 + Helm lint), dev deploy, manual prod promotion
 ├── Dockerfile                             # Multi-stage Java 21 JDK build -> non-root JRE runtime (UID 10001)
 ├── docker-compose.yml                     # Local PostgreSQL 17 database on port 5434
-├── pom.xml                                # Spring Boot 4.1.3, Spring Cloud 2025.1.5, Springdoc 3.2, ArchUnit
+├── pom.xml                                # Spring Boot 4.1.3, Springdoc 3.2, ArchUnit
 ├── helm/                                  # Kubernetes Helm chart (dev & prod environments)
 │   ├── Chart.yaml                         # Chart metadata (v0.1.0)
-│   ├── values.yaml                        # Shared defaults, JWT/JWKS config, dynamic config defaults, probes
+│   ├── values.yaml                        # Shared defaults, JWT/JWKS config, etcd connection, probes
 │   ├── values-dev.yaml                    # Dev DB URL/user (event_db/event_app), Swagger enabled
 │   ├── values-prod.yaml                   # Prod DB URL/user (event_prod_db/event_prod_app), 2 replicas, PDB on
 │   └── templates/
@@ -78,16 +78,13 @@ eventflow-event-service-1/
 │       ├── deployment.yaml                # RollingUpdate (maxUnavailable: 0), preStop sleep, securityContext, probes
 │       ├── service.yaml                   # ClusterIP Service on port 8082
 │       ├── configmap.yaml                 # Static non-secret env config (triggers rollout via checksum/config)
-│       ├── dynamic-configmap.yaml         # Live-watched dynamic ConfigMap (updates runtime without pod restart)
-│       ├── rbac.yaml                      # Dedicated ServiceAccount + namespace-scoped Role/RoleBinding
 │       └── pdb.yaml                       # PodDisruptionBudget for high availability in production
 └── src/
     ├── main/
     │   ├── java/com/eventflow/event/
     │   │   ├── EventServiceApplication.java          # Spring Boot entry point
     │   │   ├── config/
-    │   │   │   ├── EventDynamicProperties.java       # @RefreshScope @Validated runtime settings (app.events.*)
-    │   │   │   ├── JwtProperties.java                # Typed JWT JWKS/issuer/audience settings (app.security.jwt.*)
+    │   │   │   ├── EventSettings.java                 # JWT, static settings and validated dynamic snapshots
     │   │   │   ├── OpenApiConfig.java                # Springdoc OpenAPI 3 metadata & Bearer JWT security scheme
     │   │   │   └── SecurityConfig.java               # OAuth2 Resource Server, RS256 decoder, scope mapping, permit rules
     │   │   ├── security/
@@ -129,7 +126,7 @@ eventflow-event-service-1/
 | **Database & Migrations** | PostgreSQL 17 + Flyway + JPA `ddl-auto: validate` + `@Version` | Schema is version-controlled via immutable SQL migrations (`V2__create_events_table.sql`); Hibernate validates schema at startup and optimistic locking prevents lost concurrent updates (`409 Conflict`). |
 | **Security (Zero-Trust)** | Spring Security OAuth2 Resource Server + Nimbus RS256 JWKS | Validates cryptographic signature via `JWT_JWKS_URI` independently of `iss`, plus `exp`, `iss`, `aud`, and OAuth2 `scope` claims (`events:read`, `events:write`, plus `guests:*` on internal ownership checks). |
 | **API & Error Standards** | Spring MVC + Jakarta Validation + RFC 9457 `ProblemDetail` + Springdoc OpenAPI 3 | Returns standardized `application/problem+json` errors with field-level validation maps, `201 Created` + `Location` headers, bounded pagination, and interactive Swagger UI toggled by `API_DOCS_ENABLED`. |
-| **Dynamic Configuration** | Spring Cloud Kubernetes Config (`mode: polling`, `15s`, `read-type: SINGLE`, `strategy: refresh`) + `@RefreshScope` | Polls `event-service-dynamic` via a least-privilege namespace `Role` (`verbs: ["get"]` locked to `resourceNames: ["event-service-dynamic"]`) so operational limits and kill switches update live with zero pod restarts. Disabled safely outside K8s. |
+| **Dynamic Configuration** | EventFlow etcd starter | Validated local snapshots refreshed by prefix watch |
 | **Health Probes & Metrics** | Spring Boot Actuator (`/livez`, `/readyz`, `/actuator/prometheus`) | Liveness (`/livez`) checks **only** local process state (never DB, avoiding cascading restarts on DB blips); readiness (`/readyz`) checks process + PostgreSQL; Prometheus endpoint exposes JVM, HTTP, and HikariCP metrics. |
 | **Zero-Downtime & Security Hardening** | K8s `RollingUpdate` (`maxUnavailable: 0`), `preStop` sleep (`5s`), `server.shutdown=graceful`, `PodDisruptionBudget`, non-root `securityContext` | Drains in-flight requests cleanly during rollouts/scale-downs, runs as non-root UID `10001` with `ALL` Linux capabilities dropped and `RuntimeDefault` seccomp profile. |
 | **Automated Verification** | JUnit 5, Mockito, MockMvc, real RSA JWKS server, ArchUnit, Failsafe `*IT` | Fast unit/security/architecture tests run via `./mvnw test` (no DB required); full PostgreSQL 17 + Flyway E2E tests run via `./mvnw clean verify`. |
@@ -148,11 +145,11 @@ Mapping against `[SLO] Navodila za projekt in kriterij ocenjevanja.pdf`:
 | **4** | **Dokumentacija** | Da | 3% | Implemented | Architecture diagram, package breakdown, API/scope tables, config reference, local/CI runbook in this `README.md`. |
 | **5** | **Dokumentacija API** | Ne | 4% | Implemented | Springdoc OpenAPI 3 (`/swagger-ui.html`, `/v3/api-docs`), Bearer JWT security scheme, DTO schemas, examples, and error responses (`API_DOCS_ENABLED`). |
 | **6** | **Cevovod CI/CD** | Ne | 6% | Implemented | `.github/workflows/ci-cd.yaml`: `postgres:17` + `./mvnw clean verify` + Helm lint/template on `dev`/PR; commit-SHA Docker build/push to ACR & dev deploy on `main`; manual promotion to prod. |
-| **7** | **Helm charts** | Ne | 5% | Implemented | Parameterized `helm/` chart with `values.yaml`, `values-dev.yaml`, `values-prod.yaml`, dynamic ConfigMap, namespace RBAC, and production PDB. |
+| **7** | **Helm charts** | Ne | 5% | Implemented | Parameterized `helm/` chart with `values.yaml`, `values-dev.yaml`, `values-prod.yaml`, etcd settings, and production PDB. |
 | **8** | **Namestitev v oblak** | Da | 6% | Ready / Configured | Wired for Azure AKS (`rso-cluster`), ACR (`eventflow.azurecr.io`), and Azure PostgreSQL Flexible Server (`eventflow-db`) in `eventflow` & `eventflow-prod`. |
 | **11** | **Preverjanje zdravja** | Ne | 5% | Implemented | Actuator `/livez` (DB-free liveness), `/readyz` (DB-aware readiness), and `startupProbe` wired in `helm/templates/deployment.yaml`. |
 | **13** | **Izolacija in toleranca napak** | Ne | 6% | Supporting | DB-free liveness isolation, bounded pagination & per-organizer quotas, `503 + Retry-After` kill switch, graceful shutdown, and production PDB (paired with Guest Service's Resilience4j Circuit Breaker/Retry/Bulkhead). |
-| **14** | **Upravljanje s konfiguracijo** | Ne | 5% | Implemented | Separated static ConfigMap, K8s Secret, env vars, and live-reloaded `event-service-dynamic-config` (`@RefreshScope` + `@Validated`) with full parameter table below. |
+| **14** | **Upravljanje s konfiguracijo** | Ne | 5% | Implemented | Static ConfigMap, Kubernetes Secrets and validated etcd snapshots |
 | **20** | **Zbiranje metrik** | Ne | 6% | Implemented (App Side) | Micrometer Prometheus registry exposing `/actuator/prometheus` with HTTP, JVM, and HikariCP metrics ready for Prometheus/Grafana scraping. |
 
 > **Team-wide / Coordinated Requirements:** `#15 Grafični vmesnik` (Flutter Web), `#18 Event streaming` (NATS JetStream — deferred for coordination with Bojan), `#19 Centralizirano beleženje`, `#23 API Gateway` (Envoy — Bojan), and `#24 IAM/OAuth2/OIDC` (User Service issuer + RS256 JWKS validation in Event/Guest).
@@ -199,10 +196,8 @@ Excluded from public Swagger (`springdoc.paths-to-match: /api/**`) and intended 
 | `JWT_ISSUER` | ConfigMap / Env | `https://auth.eventflow.example` (`https://auth.prod.eventflow.example` in prod) | Expected JWT `iss` claim |
 | `JWT_AUDIENCE` | ConfigMap / Env | `eventflow-api` | Expected JWT `aud` claim |
 | `API_DOCS_ENABLED` | ConfigMap / Env | `true` (`false` in prod) | Enables/disables `/swagger-ui.html` and `/v3/api-docs` |
-| `KUBERNETES_CONFIG_ENABLED` | ConfigMap / Env | `false` (`true` in AKS) | Activates Kubernetes ConfigMap live reload (`polling` every 15s) |
-| `KUBERNETES_CONFIG_NAME` | ConfigMap / Env | `event-service-dynamic` | Target Kubernetes ConfigMap read at runtime |
 
-### Dynamic Runtime Parameters (`event-service-dynamic`)
+### Dynamic Runtime Parameters
 
 Can be changed at runtime without rebuilding or restarting pods:
 
@@ -241,11 +236,56 @@ JWT_JWKS_URI=http://localhost:8081/.well-known/jwks.json \
 
 ### CI/CD Workflow & Live Config Demo
 
-- **Push to `dev` / PR to `main`:** Runs `./mvnw --batch-mode clean verify` against CI `postgres:17` and validates Helm charts (`values-dev.yaml`, `values-prod.yaml`).
-- **Merge to `main`:** Builds commit-SHA image, pushes to ACR, and deploys via Helm to `eventflow`.
+- **Push to `dev`:** Runs `./mvnw --batch-mode clean verify` against CI `postgres:17` and validates Helm charts (`values-dev.yaml`, `values-prod.yaml`).
+- **Push to `main`:** Builds commit-SHA image, pushes to ACR, and deploys via Helm to `eventflow`.
 - **Manual workflow dispatch on `main`:** Promotes the verified dev image and matching chart to `eventflow-prod`.
-- **Live dynamic config update demo (AKS `eventflow`):**
-  ```bash
-  kubectl patch configmap event-service-dynamic -n eventflow \
-    --type merge -p '{"data":{"app.events.creation-enabled":"false"}}'
-  ```
+
+## Shared configuration
+
+Inject EventSettings, which extends the starter's ServiceSettings. Use
+`getProperty(key, type)` for static settings and secrets. Spring Environment
+resolves placeholders and applies its standard property source precedence.
+Use `getDynamic(MAX_EVENTS_PER_ORGANIZER)` for the declared dynamic value.
+The two lookups stay independent even when their keys match.
+The service snapshot() method calls getDynamic() once to capture a single revision.
+JWT validation uses app.security.jwt values and requires nonblank issuer, audience and JWKS URI.
+The database password stays in Spring configuration. Boot retains ownership
+of DataSource initialization. Never return settings through a controller.
+
+Declare dynamic keys and bounds in EventSettings.dynamicSchema() using typed
+descriptors. Put local defaults and environment aliases in application.yaml.
+At startup, only declared keys seed the validated dynamic snapshot. Disabling
+etcd keeps that snapshot local. Removing a remote key restores its captured
+default. Neither getter falls back to the other source. Capture one immutable snapshot for related reads, including pagination.
+A bad update preserves the entire previous snapshot. Coordinate changes to the
+allowlist with the infrastructure sync schema and both environments.
+
+Before publication, install the reviewed starter locally with
+`(cd ../eventflow-common && bash mvnw -B clean install)`.
+For focused settings tests run `bash mvnw -B -Dtest=EventSettingsTest test`.
+See the starter README for release publication and package permissions.
+
+Use Java 21 and `com.eventflow:configuration-spring-boot-starter:0.1.0`.
+The GitHub Packages registry is `https://maven.pkg.github.com/rsoskupina11/eventflow-common`.
+Grant this repository read access to both the common parent and configuration package.
+This service does not depend on the resilience starter.
+Before local builds supply PACKAGES_USER and PACKAGES_TOKEN (classic PAT with
+read:packages) through your secret manager. Use the Maven settings below or merge
+its github server into your private Maven settings for the other commands in this README.
+
+```bash
+./mvnw -s .mvn/github.xml clean verify
+docker build --secret id=PACKAGES_USER,env=PACKAGES_USER \
+  --secret id=PACKAGES_TOKEN,env=PACKAGES_TOKEN -t event-service:local .
+```
+
+Local and test runs use application.yaml defaults unless eventflow.etcd.enabled
+is explicitly enabled. Use eventSettings.snapshot() once per operation for related limits. Out-of-range numbers and invalid flags reject the full update.
+The Helm deployment uses the event-etcd Secret (username, password and ca.crt)
+and reads only /eventflow/dev/event/ or /eventflow/prod/event/. Initial connection
+is required in AKS. Later failures keep the last valid snapshot in memory.
+
+Follow the eventflow-infrastructure README before deploying. Seed both environments
+first. Change config/dev/event-service.yaml there and push to main for live development
+updates. Production sync and image promotion each require a separate main dispatch
+with confirm_production=true. Check pod UIDs and restart counts before and after.

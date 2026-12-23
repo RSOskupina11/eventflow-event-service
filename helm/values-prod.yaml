@@ -1,6 +1,7 @@
 replicaCount: 2
 
 config:
+  EVENTFLOW_ETCD_PREFIX: "/eventflow/prod/event/"
   DB_URL: "jdbc:postgresql://eventflow-db.postgres.database.azure.com:5432/event_prod_db?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory"
 
   DB_USERNAME: "event_prod_app"

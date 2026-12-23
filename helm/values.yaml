@@ -10,27 +10,17 @@ service:
   port: 8082
 
 config:
+  EVENTFLOW_ETCD_ENABLED: "true"
+  EVENTFLOW_ETCD_ENDPOINTS: "https://etcd.eventflow-config.svc.cluster.local:2379"
+  EVENTFLOW_ETCD_PREFIX: "/eventflow/dev/event/"
+  EVENTFLOW_ETCD_CA: "/run/etcd/ca.crt"
+  EVENTFLOW_ETCD_FAILFAST: "true"
   API_DOCS_ENABLED: "false"
   JWT_JWKS_URI: "http://user-service:8081/.well-known/jwks.json"
   JWT_ISSUER: "https://auth.dev.eventflow.example"
   JWT_AUDIENCE: "eventflow-api"
   SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "5"
   SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "1"
-  KUBERNETES_CONFIG_ENABLED: "true"
-  KUBERNETES_CONFIG_NAME: "event-service-dynamic"
-  SPRING_CONFIG_IMPORT: "kubernetes:"
-  SPRING_CLOUD_KUBERNETES_RELOAD_ENABLED: "true"
-  SPRING_CLOUD_KUBERNETES_RELOAD_MODE: "polling"
-  SPRING_CLOUD_KUBERNETES_RELOAD_STRATEGY: "refresh"
-  SPRING_CLOUD_KUBERNETES_RELOAD_PERIOD: "15s"
-  SPRING_CLOUD_KUBERNETES_RELOAD_MONITORINGSECRETS: "false"
-
-dynamicConfig:
-  enabled: true
-  creationEnabled: true
-  maxEventsPerOrganizer: 50
-  defaultPageSize: 20
-  maxPageSize: 100
 
 existingSecrets:
   database:
