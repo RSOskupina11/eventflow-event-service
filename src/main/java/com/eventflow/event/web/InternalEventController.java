@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Internal microservice contract consumed by Guest Service and Invitation Service.
+ * Guest Service uses the single-event ownership check. The batch lookup is also internal.
  * Validates the forwarded caller JWT and allows callers holding guest or event scopes
  * to verify organizer ownership without requiring events:read on guest-only tokens.
  * Not exposed publicly through API Gateway / Envoy or Swagger (/api/**).

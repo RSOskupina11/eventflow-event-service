@@ -144,7 +144,7 @@ Mapping against `[SLO] Navodila za projekt in kriterij ocenjevanja.pdf`:
 | **3** | **Podatkovna baza za vsako mikrostoritev** | Da | 3% | Implemented | Dedicated PostgreSQL 17 DB/user (`event_db`/`event_app`, `event_prod_db`/`event_prod_app`), Flyway migrations, zero cross-DB access. |
 | **4** | **Dokumentacija** | Da | 3% | Implemented | Architecture diagram, package breakdown, API/scope tables, config reference, local/CI runbook in this `README.md`. |
 | **5** | **Dokumentacija API** | Ne | 4% | Implemented | Springdoc OpenAPI 3 (`/swagger-ui.html`, `/v3/api-docs`), Bearer JWT security scheme, DTO schemas, examples, and error responses (`API_DOCS_ENABLED`). |
-| **6** | **Cevovod CI/CD** | Ne | 6% | Implemented | `.github/workflows/ci-cd.yaml`: `postgres:17` + `./mvnw clean verify` + Helm lint/template on `dev`/PR; commit-SHA Docker build/push to ACR & dev deploy on `main`; manual promotion to prod. |
+| **6** | **Cevovod CI/CD** | Ne | 6% | Implemented | `.github/workflows/ci-cd.yaml`: `postgres:17` + `./mvnw clean verify` + Helm lint/template on pushes to `dev` and `main`; commit-SHA Docker build/push to ACR & dev deploy on `main`; manual promotion to prod. |
 | **7** | **Helm charts** | Ne | 5% | Implemented | Parameterized `helm/` chart with `values.yaml`, `values-dev.yaml`, `values-prod.yaml`, etcd settings, and production PDB. |
 | **8** | **Namestitev v oblak** | Da | 6% | Ready / Configured | Wired for Azure AKS (`rso-cluster`), ACR (`eventflow.azurecr.io`), and Azure PostgreSQL Flexible Server (`eventflow-db`) in `eventflow` & `eventflow-prod`. |
 | **11** | **Preverjanje zdravja** | Ne | 5% | Implemented | Actuator `/livez` (DB-free liveness), `/readyz` (DB-aware readiness), and `startupProbe` wired in `helm/templates/deployment.yaml`. |
@@ -193,7 +193,7 @@ Excluded from public Swagger (`springdoc.paths-to-match: /api/**`) and intended 
 | `DB_PASSWORD` | K8s Secret (`event-service-db`) | *(required)* | PostgreSQL password (never committed to Git/ConfigMaps) |
 | `DB_POOL_MAX_SIZE` | Env | `5` | HikariCP maximum connection pool size (sized for shared Azure PostgreSQL) |
 | `JWT_JWKS_URI` | ConfigMap / Env | `http://localhost:8081/.well-known/jwks.json` | User Service JWKS URI (`http://user-service:8081/.well-known/jwks.json` in AKS) |
-| `JWT_ISSUER` | ConfigMap / Env | `https://auth.eventflow.example` (`https://auth.prod.eventflow.example` in prod) | Expected JWT `iss` claim |
+| `JWT_ISSUER` | ConfigMap / Env | `https://auth.dev.eventflow.example` locally and in dev, `https://auth.eventflow.example` in prod | Expected JWT `iss` claim |
 | `JWT_AUDIENCE` | ConfigMap / Env | `eventflow-api` | Expected JWT `aud` claim |
 | `API_DOCS_ENABLED` | ConfigMap / Env | `true` (`false` in prod) | Enables/disables `/swagger-ui.html` and `/v3/api-docs` |
 
@@ -265,7 +265,7 @@ Before publication, install the reviewed starter locally with
 For focused settings tests run `bash mvnw -B -Dtest=EventSettingsTest test`.
 See the starter README for release publication and package permissions.
 
-Use Java 21 and `com.eventflow:configuration-spring-boot-starter:0.1.0`.
+Use Java 21 and `com.eventflow:configuration-spring-boot-starter:0.1.1`.
 The GitHub Packages registry is `https://maven.pkg.github.com/rsoskupina11/eventflow-common`.
 Grant this repository read access to both the common parent and configuration package.
 This service does not depend on the resilience starter.

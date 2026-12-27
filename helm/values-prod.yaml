@@ -1,4 +1,5 @@
 replicaCount: 2
+priorityClassName: eventflow-prod
 
 config:
   EVENTFLOW_ETCD_PREFIX: "/eventflow/prod/event/"
@@ -16,7 +17,7 @@ podDisruptionBudget:
 
 resources:
   requests:
-    cpu: 150m
+    cpu: 75m
     memory: 512Mi
 
   limits:

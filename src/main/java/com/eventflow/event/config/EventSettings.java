@@ -5,7 +5,6 @@ import com.eventflow.etcd.config.DynamicProperty;
 import com.eventflow.etcd.config.DynamicSchema;
 import com.eventflow.etcd.config.ServiceSettings;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
@@ -82,11 +81,6 @@ public class EventSettings extends ServiceSettings {
 
   public boolean isApiDocsEnabled() {
     return getProperty("springdoc.api-docs.enabled", Boolean.class);
-  }
-
-  @JsonIgnore
-  public String getDatabasePassword() {
-    return getProperty("spring.datasource.password", String.class);
   }
 
   public record Snapshot(
