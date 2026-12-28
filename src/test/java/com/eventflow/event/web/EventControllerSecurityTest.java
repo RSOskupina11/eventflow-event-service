@@ -233,4 +233,12 @@ class EventControllerSecurityTest {
       return decoder;
     }
   }
+
+  @Test
+  void restrictsPrometheusAccess() throws Exception {
+    mockMvc.perform(get("/actuator/prometheus"))
+      .andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/actuator/prometheus"))
+      .andExpect(status().isUnauthorized());
+  }
 }

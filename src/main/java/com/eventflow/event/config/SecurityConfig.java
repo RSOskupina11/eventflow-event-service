@@ -4,6 +4,8 @@ import com.eventflow.event.security.AudienceValidator;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -76,13 +78,18 @@ public class SecurityConfig {
       .httpBasic(AbstractHttpConfigurer::disable)
       .authorizeHttpRequests(auth -> {
         auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
+        auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+          .access((authentication, context) -> new AuthorizationDecision(
+            context.getRequest().getAttribute("jakarta.servlet.request.X509Certificate")
+              instanceof java.security.cert.X509Certificate[] chain && chain.length > 0
+          ));
+        auth.requestMatchers("/actuator/prometheus").denyAll();
         auth.requestMatchers(
           "/livez",
           "/readyz",
           "/actuator/health",
           "/actuator/health/**",
-          "/actuator/info",
-          "/actuator/prometheus"
+          "/actuator/info"
         ).permitAll();
         if (settings.isApiDocsEnabled()) {
           auth.requestMatchers(

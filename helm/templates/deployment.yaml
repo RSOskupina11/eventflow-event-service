@@ -45,6 +45,9 @@ spec:
           type: RuntimeDefault
 
       volumes:
+        - name: metrics-tls
+          secret:
+            secretName: eventflow-metrics-server
         - name: etcd-ca
           secret:
             secretName: event-etcd
@@ -58,11 +61,16 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
 
           ports:
+            - name: management
+              containerPort: 9443
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
 
           volumeMounts:
+            - name: metrics-tls
+              mountPath: /run/metrics
+              readOnly: true
             - name: etcd-ca
               mountPath: /run/etcd
               readOnly: true
@@ -71,6 +79,18 @@ spec:
                 name: {{ include "event-service.fullname" . }}-config
 
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9443"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "true"
+            - name: MANAGEMENT_SERVER_SSL_CERTIFICATE
+              value: file:/run/metrics/tls.crt
+            - name: MANAGEMENT_SERVER_SSL_CERTIFICATEPRIVATEKEY
+              value: file:/run/metrics/tls.key
+            - name: MANAGEMENT_SERVER_SSL_TRUSTCERTIFICATE
+              value: file:/run/metrics/ca.crt
+            - name: MANAGEMENT_SERVER_SSL_CLIENTAUTH
+              value: need
             - name: EVENTFLOW_ETCD_USERNAME
               valueFrom:
                 secretKeyRef: { name: event-etcd, key: username }
